@@ -1,0 +1,83 @@
+name: Build CarWithin for iOS 15 (unsigned IPA)
+
+# Produces a downloadable arm64 unsigned IPA for iOS 15.0 / 15.4 / 15.7 devices
+# (install via TrollStore, or pseudo-sign with ldid and sideload).
+# Optional: add a repository secret MFI_IDENTITY_B64 = base64 of a .tar.gz containing
+# certificate.p7b, leaf.cer, private.x963 to bundle an authorized MFi identity.
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_target:
+        description: IPHONEOS_DEPLOYMENT_TARGET
+        required: true
+        default: '15.0'
+        type: choice
+        options: ['15.0', '15.4', '15.7']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      TDS_DEPLOYMENT_TARGET: ${{ inputs.deployment_target || '15.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 16.x (iOS 15 SDK compatible)
+        run: |
+          for app in /Applications/Xcode_16.4.app /Applications/Xcode_16.3.app /Applications/Xcode_16.2.app; do
+            if [ -d "$app" ]; then sudo xcode-select -s "$app/Contents/Developer"; break; fi
+          done
+          xcodebuild -version
+
+      - name: Stage authorized MFi identity (optional secret)
+        env:
+          MFI_IDENTITY_B64: ${{ secrets.MFI_IDENTITY_B64 }}
+        run: |
+          if [ -n "$MFI_IDENTITY_B64" ]; then
+            mkdir -p App/BundledIdentity
+            echo "$MFI_IDENTITY_B64" | base64 --decode > /tmp/mfi_identity.tar.gz
+            tar -xzf /tmp/mfi_identity.tar.gz -C App/BundledIdentity
+            ls -l App/BundledIdentity
+          else
+            echo "No MFI_IDENTITY_B64 secret; building without bundled MFi identity."
+          fi
+
+      - name: Generate Xcode project for iOS 15
+        run: python3 Tools/generate_project.py
+
+      - name: Build arm64 unsigned
+        run: |
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build/source
+
+      - name: Verify deployment target and package IPA
+        run: |
+          APP=build/source/Build/Products/Release-iphoneos/TDSCarKit.app
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          vtool -show-build "$APP/TDSCarKit" | grep -E 'minos|sdk'
+          if [ -e "$APP/ProjectionWidget.appex" ]; then
+            echo "ERROR: iOS 16.2 widget extension is still embedded" >&2
+            exit 1
+          fi
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/CarWithin-ios15-unsigned.ipa" Payload)
+          shasum -a 256 CarWithin-ios15-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-ios15-unsigned
+          path: CarWithin-ios15-unsigned.ipa
+          if-no-files-found: error

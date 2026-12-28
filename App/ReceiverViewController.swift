@@ -2129,9 +2129,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         navigationController?.setNavigationBarHidden(true, animated: false)
         setNeedsStatusBarAppearanceUpdate(); setNeedsUpdateOfHomeIndicatorAutoHidden()
         if UIDevice.current.userInterfaceIdiom == .pad {
-            setNeedsUpdateOfSupportedInterfaceOrientations()
-            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: supportedInterfaceOrientations)) { [weak self] _ in
-                self?.log(CWL("请把 iPad 旋转到所选方向以获得全屏画面"))
+            if #available(iOS 16.0, *) {
+                setNeedsUpdateOfSupportedInterfaceOrientations()
+                view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: supportedInterfaceOrientations)) { [weak self] _ in
+                    self?.log(CWL("请把 iPad 旋转到所选方向以获得全屏画面"))
+                }
+            } else {
+                UIViewController.attemptRotationToDeviceOrientation()
             }
         }
     }
@@ -2197,7 +2201,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             fullscreenContainer = nil
             restoreInlineVideoSurface()
             navigationController?.setNavigationBarHidden(false, animated: false)
-            setNeedsUpdateOfSupportedInterfaceOrientations()
+            if #available(iOS 16.0, *) {
+                setNeedsUpdateOfSupportedInterfaceOrientations()
+            } else {
+                UIViewController.attemptRotationToDeviceOrientation()
+            }
             setNeedsStatusBarAppearanceUpdate()
             setNeedsUpdateOfHomeIndicatorAutoHidden()
             view.layoutIfNeeded()
@@ -3766,7 +3774,7 @@ extension ReceiverViewController {
         guard offersInstrumentQRImport else { return [] }
         var rows: [SettingsRow] = []
         #if !targetEnvironment(macCatalyst)
-        if DataScannerViewController.isSupported {
+        if #available(iOS 16.0, *), DataScannerViewController.isSupported {
             rows.append(.action(CWL("扫码仪表二维码（实验）"), icon: ("qrcode.viewfinder", .systemBlue)) { [unowned self] in
                 self.scanInstrumentQR()
             })
@@ -3779,6 +3787,7 @@ extension ReceiverViewController {
     }
 
     #if !targetEnvironment(macCatalyst)
+    @available(iOS 16.0, *)
     private func scanInstrumentQR() {
         guard offersInstrumentQRImport else { return }
         let output = outputMode
@@ -3787,7 +3796,7 @@ extension ReceiverViewController {
             let granted = await AVCaptureDevice.requestAccess(for: .video)
             guard let self, let presenter, self.offersInstrumentQRImport, self.outputMode == output,
                   presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else { return }
-            guard granted, DataScannerViewController.isAvailable else {
+            guard granted, #available(iOS 16.0, *), DataScannerViewController.isAvailable else {
                 self.alert(CWL("相机不可用"), CWL("可在系统设置允许 CarWithin 使用相机，或粘贴二维码原文。"))
                 return
             }
@@ -4284,14 +4293,11 @@ extension ReceiverViewController {
         let history = ReleaseHistoryView(installed: installedAppVersion, canDownload: { [weak self] in
             self?.running == false && UIApplication.shared.applicationState == .active
         })
-        let controller = UIHostingController(rootView: NavigationStack {
-            history.toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(CWL("完成")) { [weak self] in self?.updateSheet?.dismiss(animated: true) }
-                }
+        presentReleaseController(releaseHostingController(history.toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(CWL("完成")) { [weak self] in self?.updateSheet?.dismiss(animated: true) }
             }
-        })
-        presentReleaseController(controller, automatic: false)
+        }), automatic: false)
     }
 
     private func showVersionDetails(_ release: AppRelease, automatic: Bool) {
@@ -4302,7 +4308,14 @@ extension ReceiverViewController {
             }, automatic: automatic, close: { [weak self] in
                 self?.updateSheet?.dismiss(animated: true)
             })
-        presentReleaseController(UIHostingController(rootView: NavigationStack { details }), automatic: automatic)
+        presentReleaseController(releaseHostingController(details), automatic: automatic)
+    }
+
+    private func releaseHostingController<Content: View>(_ content: Content) -> UIViewController {
+        if #available(iOS 16.0, *) {
+            return UIHostingController(rootView: NavigationStack { content })
+        }
+        return UIHostingController(rootView: NavigationView { content }.navigationViewStyle(.stack))
     }
 
     private func presentReleaseController(_ controller: UIViewController, automatic: Bool) {
@@ -5047,7 +5060,7 @@ extension ReceiverViewController {
                 }
             ]
             #if !targetEnvironment(macCatalyst)
-            if DataScannerViewController.isSupported {
+            if #available(iOS 16.0, *), DataScannerViewController.isSupported {
                 actions.append(.action(CWL("扫描预设二维码"), icon: ("qrcode.viewfinder", .systemBlue)) { [weak self] in
                     self?.scanVehiclePresetLink()
                 })
@@ -5123,11 +5136,12 @@ extension ReceiverViewController {
     }
 
     #if !targetEnvironment(macCatalyst)
+    @available(iOS 16.0, *)
     private func scanVehiclePresetLink() {
         Task { @MainActor [weak self] in
             let granted = await AVCaptureDevice.requestAccess(for: .video)
             guard let self, !self.running, !self.waitingForNetwork else { return }
-            guard granted, DataScannerViewController.isAvailable else {
+            guard granted, #available(iOS 16.0, *), DataScannerViewController.isAvailable else {
                 self.alert(CWL("相机不可用"), CWL("可以直接输入 GitHub 链接。"))
                 return
             }
@@ -6231,6 +6245,7 @@ extension ReceiverViewController: PHPickerViewControllerDelegate {
 }
 
 #if !targetEnvironment(macCatalyst)
+@available(iOS 16.0, *)
 private final class InstrumentQRScannerViewController: UIViewController, DataScannerViewControllerDelegate {
     private let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
                                                     isGuidanceEnabled: true)

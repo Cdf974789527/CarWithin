@@ -79,6 +79,13 @@ jobs:
             echo "ERROR: iOS 16.2 widget extension is still embedded" >&2
             exit 1
           fi
+          for f in certificate.p7b leaf.cer private.x963; do
+            if [ ! -s "$APP/$f" ]; then
+              echo "ERROR: MFi identity file missing from app bundle: $f" >&2
+              exit 1
+            fi
+          done
+          ls -l "$APP/certificate.p7b" "$APP/leaf.cer" "$APP/private.x963"
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
           (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/CarWithin-ios15-unsigned.ipa" Payload)

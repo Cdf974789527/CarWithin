@@ -4,7 +4,8 @@ import XCTest
 final class AccessoryMessagesTests: XCTestCase {
     func testWirelessSessionFieldsPreserveSSID() throws {
         let wifi = try AccessoryMessages.WiFi(ssid: "Test Network", password: "test-passphrase", channel: 44)
-        let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07", wifi: wifi)
+        let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07",
+            wifi: wifi, publicKey: "aabbcc")
         let decoded = try IAP2Message.parse(message.encoded())
         let wireless = try IAP2Parameter.parse(XCTUnwrap(decoded.parameters.first { $0.id == 1 }).value)
         XCTAssertEqual(wireless, [
@@ -13,6 +14,9 @@ final class AccessoryMessagesTests: XCTestCase {
             .init(id: 2, value: Data([44])),
             .init(id: 3, value: Data("10.0.2.126\0".utf8)),
             .init(id: 4, value: Data([2]))])
+        XCTAssertNil(decoded.parameters.first { $0.id == 0 }, "Wireless sessions must not also carry wired IPs")
+        XCTAssertEqual(decoded.parameters.first { $0.id == 4 }?.value, Data("aabbcc\0".utf8))
+        XCTAssertEqual(decoded.parameters.first { $0.id == 5 }?.value, Data("950.7.1\0".utf8))
     }
     func testOpenNetworkAndInvalidCredentials() throws {
         let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07",
@@ -38,11 +42,13 @@ final class AccessoryMessagesTests: XCTestCase {
     }
     func testIdentificationTransportIDsAndBluetoothAddress() throws {
         let message = try AccessoryMessages.identification(name: "Test", deviceID: "02:03:04:05:06:07")
-        for (groupID, transportID) in [(UInt16(16), UInt8(1)), (17, 2), (24, 3)] {
+        XCTAssertNil(message.parameters.first { $0.id == 16 }, "Wireless accessory must not advertise a USB host component")
+        for (groupID, componentID) in [(UInt16(17), UInt16(0)), (24, 1)] {
             let group = try XCTUnwrap(message.parameters.first { $0.id == groupID })
             let values = try IAP2Parameter.parse(group.value)
-            XCTAssertEqual(values.first { $0.id == 0 }?.value, Data([0, transportID]))
+            XCTAssertEqual(values.first { $0.id == 0 }?.value, Data([0, UInt8(componentID)]))
             if groupID == 17 { XCTAssertEqual(values.first { $0.id == 3 }?.value, Data([2, 3, 4, 5, 6, 7])) }
+            if groupID == 24 { XCTAssertEqual(values.first { $0.id == 3 }?.value, Data([0, 1])) }
         }
         XCTAssertThrowsError(try AccessoryMessages.identification(name: "Test", deviceID: "bad"))
     }

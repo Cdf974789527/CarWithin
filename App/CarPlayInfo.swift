@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Capability profile adapted from PlayPort AirPlayInfoPlist/AirPlayHid.
 import Foundation
+import TDSCarKitCore
 
 enum CarPlayInfo {
     static let displayID = "b7e6c5a0-1111-4000-8000-000000000001"
@@ -56,7 +57,7 @@ enum CarPlayInfo {
             hidDevice(HID.media, name: CWL("CarWithin 多媒体键"), descriptor: mediaDescriptor),
             hidDevice(HID.telephony, name: CWL("CarWithin 电话键"), descriptor: telephonyDescriptor)
         ]
-        var info: [String: Any] = ["sourceVersion": "509.11", "features": NSNumber(value: features(audio: config.audioEnabled)), "statusFlags": 4,
+        var info: [String: Any] = ["sourceVersion": AccessoryMessages.airPlaySourceVersion, "features": NSNumber(value: features(audio: config.audioEnabled)), "statusFlags": 4,
             "model": "CarWithin1,1", "manufacturer": "CarWithin", "deviceID": config.deviceID,
             "bluetoothIDs": [config.deviceID], "name": config.name, "rightHandDrive": config.rightHandDrive,
             "keepAliveLowPower": false, "keepAliveSendStatsAsBody": false, "modes": modes,

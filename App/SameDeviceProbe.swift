@@ -23,6 +23,8 @@ final class SameDeviceProbe {
     private var receivedVideo = false
     private var expectsLocalControl = true
     private var restartedAfterHandoff = false
+    /// AirPlay receiver Ed25519 public key (same key the TXT `pk` advertises).
+    private var airPlayPublicKey = ""
     var onLog: ((String) -> Void)?
     var onFinished: ((String) -> Void)?
     var onProgress: ((ProjectionJournal.Event) -> Void)?
@@ -33,6 +35,10 @@ final class SameDeviceProbe {
         stop(); active = true; self.identity = identity; self.configuration = configuration
         self.expectsLocalControl = expectsLocalControl
         self.restartedAfterHandoff = restartedAfterHandoff
+        // The receiver identity is created by NativeReceiver before this call; reuse the same
+        // keychain item so 0x4301 carries the AirPlay public key instead of an empty string.
+        self.airPlayPublicKey = (try? AirPlayCredentials())?.signingKey.publicKey.rawRepresentation
+            .map { String(format: "%02x", $0) }.joined() ?? ""
         let run = generation
         transport.onData = { [weak self] data in self?.receive(data) }
         do {
@@ -97,7 +103,7 @@ final class SameDeviceProbe {
         active = false; generation = UUID(); transport.stop(); transport.onData = nil; parser = IAP2Parser()
         identity = nil; configuration = nil; messageBytes = Data(); sequence = 0x10; acknowledgement = 0
         session = 1; lastPayloadSequence = nil; linked = false; authenticated = false; identified = false; requested = false; controlVerified = false; receivedVideo = false
-        milestone = nil
+        milestone = nil; airPlayPublicKey = ""
     }
     func noteStartupMilestone(_ next: CarPlayMediaSession.StartupMilestone) {
         guard active, expectsLocalControl, !receivedVideo,
@@ -119,7 +125,7 @@ final class SameDeviceProbe {
             ? try AccessoryMessages.WiFi(ssid: configuration.ssid, password: configuration.password, channel: configuration.wifiChannel)
             : nil
         try send(AccessoryMessages.startSession(address: configuration.address, port: configuration.port,
-            deviceID: configuration.deviceID, wifi: wifi))
+            deviceID: configuration.deviceID, wifi: wifi, publicKey: airPlayPublicKey))
         if !controlVerified { onProgress?(.requested) }
     }
     private func retryAfterNetworkHandoff(_ configuration: ReceiverConfiguration, includeWiFi: Bool) {

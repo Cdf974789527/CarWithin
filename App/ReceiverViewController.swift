@@ -2947,7 +2947,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 guard let self, self.running, self.localStartupID == startupID, let identity = self.identity, var live = preparedSource else { return }
                 live.port = port
                 self.controlBrowser.start()
-                self.sameDevice.start(configuration: live, identity: identity)
+                // Let mDNS finish publishing _airplay._tcp before iAP2 (0x4301) asks iOS to
+                // connect; iOS 15 resolves the receiver right when the session starts.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                    guard let self, self.running, self.localStartupID == startupID else { return }
+                    self.sameDevice.start(configuration: live, identity: identity)
+                }
             }
             if config.carLinkVehiclePort != nil {
                 receiver.onVehicleEvent = { [weak self] event in

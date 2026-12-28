@@ -220,7 +220,22 @@ struct ReleaseDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
+        if close != nil {
+            releaseBody.toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(CWL("完成")) {
+                        if automatic { AppUpdatePolicy().snooze() }
+                        finish()
+                    }
+                }
+            }
+        } else {
+            releaseBody
+        }
+    }
+
+    private var releaseBody: some View {
+        ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(status, systemImage: automatic ? "arrow.down.circle" : "info.circle")
@@ -280,16 +295,6 @@ struct ReleaseDetailView: View {
         }
         .navigationTitle(automatic ? CWL("版本更新") : CWL("版本详情"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if close != nil {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(CWL("完成")) {
-                        if automatic { AppUpdatePolicy().snooze() }
-                        finish()
-                    }
-                }
-            }
-        }
     }
 
     private func finish() {

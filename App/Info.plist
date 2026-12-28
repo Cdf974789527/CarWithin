@@ -57,8 +57,6 @@
 	<string>CarWithin 需要使用麦克风，将 Siri 和通话语音传回 iPhone。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>仅在你选择保存收款码时，将图片添加到相册，不读取相册内容。</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>TDSWiFiNameDetection</key>
 	<string>$(TDS_WIFI_NAME_DETECTION)</string>
 	<key>UIApplicationSceneManifest</key>

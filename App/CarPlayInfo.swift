@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Capability profile adapted from PlayPort AirPlayInfoPlist/AirPlayHid.
 import Foundation
-import TDSCarKitCore
 
 enum CarPlayInfo {
     static let displayID = "b7e6c5a0-1111-4000-8000-000000000001"

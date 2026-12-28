@@ -19,13 +19,13 @@ on:
         required: true
         default: 'macos-15-intel'
         type: choice
-        options: ['macos-15-intel', 'macos-14', 'macos-15', 'macos-26']
+        options: ['macos-15-intel', 'macos-14', 'macos-15', 'macos-26', 'macos-13']
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner || 'default' }}
   cancel-in-progress: true
 
 jobs:

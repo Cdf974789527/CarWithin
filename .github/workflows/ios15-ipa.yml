@@ -14,6 +14,12 @@ on:
         default: '15.0'
         type: choice
         options: ['15.0', '15.4', '15.7']
+      runner:
+        description: 'GitHub-hosted macOS runner label'
+        required: true
+        default: 'macos-15-intel'
+        type: choice
+        options: ['macos-15-intel', 'macos-14', 'macos-15', 'macos-26']
 
 permissions:
   contents: read
@@ -26,7 +32,7 @@ jobs:
   build:
     # macos-15 arm64 pool is capacity-constrained and jobs time out without a
     # runner; the Intel macOS 15 image has the same Xcode 16.x and builds fine.
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 30
     env:
       TDS_DEPLOYMENT_TARGET: ${{ inputs.deployment_target || '15.0' }}
@@ -53,9 +59,9 @@ jobs:
             ls -l App/BundledIdentity
           else
             # Maintainer permission (issue #409): extract the test identity from the
-            # official v1.3.0 unsigned IPA so sideloaded builds work without a manual import.
+            # official v1.4.0 unsigned IPA so sideloaded builds work without a manual import.
             curl -fsSL -o /tmp/official.ipa \
-              https://github.com/xmz28/CarWithin/releases/download/v1.3.0/CarWithin-1.3.0-unsigned.ipa
+              https://github.com/xmz28/CarWithin/releases/download/v1.4.0/CarWithin-1.4.0-unsigned.ipa
             mkdir -p App/BundledIdentity
             unzip -p /tmp/official.ipa Payload/TDSCarKit.app/certificate.p7b > App/BundledIdentity/certificate.p7b
             unzip -p /tmp/official.ipa Payload/TDSCarKit.app/leaf.cer > App/BundledIdentity/leaf.cer
@@ -90,11 +96,11 @@ jobs:
           ls -l "$APP/certificate.p7b" "$APP/leaf.cer" "$APP/private.x963"
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
-          (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/CarWithin-ios15-unsigned.ipa" Payload)
-          shasum -a 256 CarWithin-ios15-unsigned.ipa
+          (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/CarWithin-ios15-140-unsigned.ipa" Payload)
+          shasum -a 256 CarWithin-ios15-140-unsigned.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CarWithin-ios15-unsigned
-          path: CarWithin-ios15-unsigned.ipa
+          name: CarWithin-ios15-140-unsigned
+          path: CarWithin-ios15-140-unsigned.ipa
           if-no-files-found: error

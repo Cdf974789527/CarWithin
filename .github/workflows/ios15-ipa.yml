@@ -17,9 +17,9 @@ on:
       runner:
         description: 'GitHub-hosted macOS runner label'
         required: true
-        default: 'macos-15-intel'
+        default: 'macos-26'
         type: choice
-        options: ['macos-15-intel', 'macos-14', 'macos-15', 'macos-26', 'macos-13']
+        options: ['macos-26', 'macos-15-intel', 'macos-15', 'macos-14', 'macos-13']
 
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
   build:
     # macos-15 arm64 pool is capacity-constrained and jobs time out without a
     # runner; the Intel macOS 15 image has the same Xcode 16.x and builds fine.
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
     env:
       TDS_DEPLOYMENT_TARGET: ${{ inputs.deployment_target || '15.0' }}

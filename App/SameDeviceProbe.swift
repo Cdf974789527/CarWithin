@@ -120,11 +120,19 @@ final class SameDeviceProbe {
         guard active else { return }
         receivedVideo = true
     }
+    /// Optional test override for the address advertised in 0x4301. A -CWAdvertiseHost launch
+    /// argument routes the phone's AirPlay connection through another LAN host (port forwarder)
+    /// so we can separate self-IP filtering from handshake-field problems.
+    private var advertisedAddress: String {
+        let override = UserDefaults.standard.string(forKey: "CWAdvertiseHost")?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return override.isEmpty ? (configuration?.address ?? "") : override
+    }
     private func requestSession(_ configuration: ReceiverConfiguration, includeWiFi: Bool = true) throws {
         let wifi = includeWiFi
             ? try AccessoryMessages.WiFi(ssid: configuration.ssid, password: configuration.password, channel: configuration.wifiChannel)
             : nil
-        try send(AccessoryMessages.startSession(address: configuration.address, port: configuration.port,
+        try send(AccessoryMessages.startSession(address: advertisedAddress, port: configuration.port,
             deviceID: configuration.deviceID, wifi: wifi, publicKey: airPlayPublicKey))
         if !controlVerified { onProgress?(.requested) }
     }
@@ -244,7 +252,7 @@ final class SameDeviceProbe {
             }
             requested = true
             stage(expectsLocalControl
-                ? CWL("已请求在 {1}:{2} 启动 CarPlay，会话正在等待 TCP 连接", [String(describing: configuration.address), String(describing: configuration.port)])
+                ? CWL("已请求在 {1}:{2} 启动 CarPlay，会话正在等待 TCP 连接", [String(describing: advertisedAddress), String(describing: configuration.port)])
                 : CWL("已向 {1}（{2}:{3}）请求 CarPlay。请保持此 App 运行并查看 iPad 画面。", [String(describing: configuration.name), String(describing: configuration.address), String(describing: configuration.port)]))
         default: onLog?(String(format: CWL("未处理的配件消息 0x%04X"), message.id))
         }

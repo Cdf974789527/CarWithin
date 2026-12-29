@@ -1,6 +1,16 @@
 import Foundation
 import Darwin
 
+/// Test-only port range: `-CWPortBase 17000` makes media/timing sockets bind deterministic
+/// ports 17000...17063 so a LAN port forwarder can relay them to this device.
+enum LocalTestPortRange {
+    static let span: UInt16 = 64
+    static var base: UInt16? {
+        let value = UserDefaults.standard.integer(forKey: "CWPortBase")
+        return value > 1024 && value < 65000 ? UInt16(value) : nil
+    }
+}
+
 /// Queue-confined socket helpers. Ports are bound synchronously before SETUP replies.
 final class MediaTCPListener {
     let port: UInt16
@@ -12,7 +22,18 @@ final class MediaTCPListener {
         var address = sockaddr_in(); address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); address.sin_family = sa_family_t(AF_INET)
         var allowed = in_addr()
         guard inet_pton(AF_INET, peerAddress, &allowed) == 1 else { close(fd); throw ProtocolError.malformed(CWL("需要 IPv4 媒体对端地址")) }
-        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        var bound: Int32 = -1
+        if let base = LocalTestPortRange.base {
+            var candidate = base
+            while candidate < base + LocalTestPortRange.span {
+                address.sin_port = candidate.bigEndian
+                bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+                if bound == 0 { break }
+                candidate += 1
+            }
+        } else {
+            bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        }
         guard bound == 0, listen(fd, 2) == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { close(fd); throw POSIXError(.EIO) }
         var size = socklen_t(MemoryLayout<sockaddr_in>.size)
         let named = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &size) } }
@@ -110,7 +131,18 @@ final class MediaTiming {
         var remote = sockaddr_in(); remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); remote.sin_family = sa_family_t(AF_INET); remote.sin_port = peerPort.bigEndian
         guard inet_pton(AF_INET, peerAddress, &remote.sin_addr) == 1 else { close(fd); throw ProtocolError.malformed(CWL("时钟同步对端地址")) }
         var local = sockaddr_in(); local.sin_len = remote.sin_len; local.sin_family = remote.sin_family
-        let bound = withUnsafePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        var bound: Int32 = -1
+        if let base = LocalTestPortRange.base {
+            var candidate = base
+            while candidate < base + LocalTestPortRange.span {
+                local.sin_port = candidate.bigEndian
+                bound = withUnsafePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+                if bound == 0 { break }
+                candidate += 1
+            }
+        } else {
+            bound = withUnsafePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        }
         guard bound == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { close(fd); throw POSIXError(.EIO) }
         var size = socklen_t(MemoryLayout<sockaddr_in>.size)
         let named = withUnsafeMutablePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &size) } }

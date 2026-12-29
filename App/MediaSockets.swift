@@ -148,6 +148,9 @@ final class MediaTiming {
         let named = withUnsafeMutablePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &size) } }
         guard named == 0 else { close(fd); throw POSIXError(.EIO) }
         port = UInt16(bigEndian: local.sin_port)
+        // LAN forwarder test: the forwarder relays same-port UDP, so send our own timing
+        // probes to the same port on the advertised host instead of an unreachable port.
+        if LocalTestPortRange.base != nil { remote.sin_port = port.bigEndian }
         let send: (Data) -> Void = { data in
             data.withUnsafeBytes { bytes in
                 _ = withUnsafePointer(to: &remote) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(fd, bytes.baseAddress, bytes.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
